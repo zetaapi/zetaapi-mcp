@@ -32,6 +32,7 @@ zetaapi-mcp = "zeta_mcp.server:main"
 
 [project.urls]
 Homepage = "https://zetaapi.cloud"
+Repository = "https://github.com/zetaapi/zetaapi-mcp"
 Documentation = "https://zetaapi.cloud/docs/ai-agents"
 
 [tool.hatch.build.targets.wheel]
