@@ -211,6 +211,13 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
         """Closed deals (trade history) between two ISO 8601 times. limit up to 1000."""
         return dict(await call(zeta.account(account_id).history.deals(from_=from_time, to=to_time, limit=limit)))
 
+    @mcp.tool(title="Trading statistics", annotations=READ, structured_output=False)
+    async def get_stats(account_id: str, from_time: Optional[str] = None, to_time: Optional[str] = None) -> Dict[str, Any]:
+        """How the account traded in a period (default: the last 30 days; ISO 8601 times): net profit,
+        win rate, profit factor, growth, largest drawdown, best and worst trade, per symbol and per day.
+        Use this for "how am I doing" questions, not get_deals."""
+        return dict(await call(zeta.account(account_id).stats(from_=from_time, to=to_time)))
+
     @mcp.tool(title="Look up a trade", annotations=READ, structured_output=False)
     async def get_trade(account_id: str, trade_id: str) -> Dict[str, Any]:
         """The record of one trading request by the id a trading tool returned. Use it to settle a
