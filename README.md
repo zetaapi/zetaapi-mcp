@@ -122,6 +122,12 @@ With `ZETA_MCP_ACCOUNTS=1`: `add_account`, `remove_account`.
 - Live price streaming is not an MCP tool. Use the Zeta API stream or WebSocket from your own
   code for that: https://zetaapi.cloud/docs.
 
+## Try it on Glama
+
+The server is listed on Glama: https://glama.ai/mcp/servers/zetaapi/zetaapi-mcp. There you can
+browse its tools, see its quality score, and test it online with the
+[MCP Inspector](https://glama.ai/mcp/inspector).
+
 ## Development
 
 ```bash
