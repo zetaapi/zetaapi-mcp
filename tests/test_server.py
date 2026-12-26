@@ -94,7 +94,7 @@ def test_settings() -> None:
 
 async def test_default_is_read_only() -> None:
     tools = await names(make(FakeZeta()))
-    assert {"whoami", "list_accounts", "get_account_info", "get_quotes", "get_candles", "get_trade", "get_stats"} <= tools
+    assert {"whoami", "list_accounts", "get_account_info", "get_quotes", "get_candles", "get_trade", "get_stats", "get_risk"} <= tools
     assert not tools & (TRADING_TOOLS | ACCOUNT_TOOLS)
 
 

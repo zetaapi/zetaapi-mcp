@@ -218,6 +218,14 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
         Use this for "how am I doing" questions, not get_deals."""
         return dict(await call(zeta.account(account_id).stats(from_=from_time, to=to_time)))
 
+    @mcp.tool(title="Risk rules and limits", annotations=READ, structured_output=False)
+    async def get_risk(account_id: str) -> Dict[str, Any]:
+        """The account's risk rules (daily loss limit, maximum drawdown, profit target) and how close
+        it is to each: the limit, what is used, what remains and the equity level that breaches it,
+        plus any breach and whether new orders are refused. rules and state are null when no rules
+        are set. Use this for "how close am I to my limits" questions."""
+        return dict(await call(zeta.account(account_id).risk()))
+
     @mcp.tool(title="Look up a trade", annotations=READ, structured_output=False)
     async def get_trade(account_id: str, trade_id: str) -> Dict[str, Any]:
         """The record of one trading request by the id a trading tool returned. Use it to settle a

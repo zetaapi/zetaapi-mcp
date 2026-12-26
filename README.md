@@ -97,6 +97,7 @@ Always on (read-only):
 | `search_symbols` | contract size, minimum volume, volume step, stops level |
 | `get_deals` | trade history |
 | `get_stats` | trading statistics for a period: profit, win rate, profit factor, drawdown, growth |
+| `get_risk` | the account's risk rules and how close it is to each limit: daily loss, maximum drawdown, profit target |
 | `get_trade` | the record of one trading request |
 | `list_brokers`, `get_usage` | known brokers; connected hours per day |
 
