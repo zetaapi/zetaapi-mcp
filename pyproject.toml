@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zetaapi-mcp"
+version = "0.1.1"
+description = "Official MCP server for the Zeta API: MetaTrader 4 and 5 accounts as tools for AI agents, no terminal to run."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Alle-AI", email = "support@zetaapi.cloud" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "model-context-protocol", "metatrader", "mt5", "mt4", "trading", "forex", "ai-agents", "zeta"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Operating System :: OS Independent",
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Topic :: Office/Business :: Financial :: Investment",
+]
+dependencies = [
+  "mcp>=2,<3",
+  "zetaapi>=0.1.2,<1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+zetaapi-mcp = "zeta_mcp.server:main"
+
+[project.urls]
+Homepage = "https://zetaapi.cloud"
+Documentation = "https://zetaapi.cloud/docs/ai-agents"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zeta_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/zeta_mcp", "README.md", "LICENSE", "pyproject.toml", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
