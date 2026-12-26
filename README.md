@@ -1,3 +1,5 @@
+<p><a href="https://zetaapi.cloud/"><img src="https://zetaapi.cloud/brand/zeta-logo-blue-96.png" width="48" height="48" alt="Zeta API logo"></a></p>
+
 # Zeta API MCP server
 
 The official [Model Context Protocol](https://modelcontextprotocol.io) server for
