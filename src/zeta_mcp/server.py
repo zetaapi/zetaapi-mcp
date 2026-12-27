@@ -226,6 +226,21 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
         are set. Use this for "how close am I to my limits" questions."""
         return dict(await call(zeta.account(account_id).risk()))
 
+    @mcp.tool(title="Copy trading links", annotations=READ, structured_output=False)
+    async def list_copy_links() -> Dict[str, Any]:
+        """The copy trading links of this workspace: which master account is copied to which follower,
+        the sizing, and whether each link is active, paused or stopped (statusReason says why)."""
+        return {"data": await call(zeta.copy.list())}
+
+    @mcp.tool(title="One copy trading link", annotations=READ, structured_output=False)
+    async def get_copy_link(link_id: str, events: int = 20) -> Dict[str, Any]:
+        """One copy link with the copies open now (positions) and what was copied or skipped lately
+        (events, newest first, up to 200). Use this for "did my trade get copied" and "why was it
+        skipped" questions."""
+        link = dict(await call(zeta.copy.get(link_id)))
+        link["events"] = await call(zeta.copy.events(link_id, limit=max(1, min(events, 200))))
+        return link
+
     @mcp.tool(title="Look up a trade", annotations=READ, structured_output=False)
     async def get_trade(account_id: str, trade_id: str) -> Dict[str, Any]:
         """The record of one trading request by the id a trading tool returned. Use it to settle a
@@ -318,6 +333,77 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
             """Cancels a pending order by ticket."""
             await guard(account_id)
             return dict(await call(zeta.account(account_id).cancel_order(ticket)))
+
+        @mcp.tool(title="Start copying an account", annotations=DESTRUCTIVE, structured_output=False)
+        async def create_copy_link(master_account_id: str, follower_account_id: str,
+                                   sizing_mode: Literal["multiplier", "fixedLot", "balanceRatio"] = "multiplier",
+                                   sizing_value: Optional[float] = 1.0, max_volume: Optional[float] = None,
+                                   symbols: Optional[List[str]] = None, symbol_map: Optional[Dict[str, str]] = None,
+                                   reverse: bool = False, copy_stops: bool = True) -> Dict[str, Any]:
+            """Copies every new position of the master account onto the follower from now on (positions
+            the master already holds are not copied). The follower places real orders by itself, so
+            confirm the two accounts and the sizing with the person first. sizing_mode: multiplier
+            (follower volume = master volume x sizing_value), fixedLot (always sizing_value lots) or
+            balanceRatio (by the two balances; sizing_value is ignored). max_volume caps each copy.
+            symbols limits what is copied; symbol_map renames symbols for the follower's broker.
+            Both accounts stay connected while the link is active, and connected hours are billed."""
+            cap = max_volume if max_volume is not None else cfg.max_volume
+            if cfg.max_volume is not None and cap is not None and cap > cfg.max_volume + 1e-9:
+                cap = cfg.max_volume
+            await guard(follower_account_id)
+            sizing: Dict[str, Any] = {"mode": sizing_mode}
+            if sizing_mode != "balanceRatio":
+                sizing["value"] = sizing_value
+            return dict(await call(zeta.copy.create(
+                master_account_id, follower_account_id, sizing=sizing, symbols=symbols, symbol_map=symbol_map,  # type: ignore[arg-type]
+                max_volume=cap, reverse=reverse or None, copy_stops=None if copy_stops else False)))
+
+        @mcp.tool(title="Pause or resume copying", annotations=WRITE, structured_output=False)
+        async def set_copy_link_status(link_id: str, status: Literal["active", "paused"]) -> Dict[str, Any]:
+            """Pauses a copy link (nothing new is copied; copies already open stay open) or starts it
+            again. What the master opened while it was paused is not copied afterwards."""
+            if status == "active":
+                await guard((await call(zeta.copy.get(link_id)))["targetAccountId"])
+            return dict(await call(zeta.copy.update(link_id, status=status)))
+
+        @mcp.tool(title="Stop copying an account", annotations=DESTRUCTIVE, structured_output=False)
+        async def delete_copy_link(link_id: str) -> Dict[str, Any]:
+            """Ends a copy link for good. Positions already copied stay open on the follower: close
+            them with close_position if the person wants them closed."""
+            await call(zeta.copy.delete(link_id))
+            return {"removed": link_id}
+
+        @mcp.tool(title="Set risk rules", annotations=DESTRUCTIVE, structured_output=False)
+        async def set_risk_rules(account_id: str, daily_loss_percent: Optional[float] = None,
+                                 max_drawdown_percent: Optional[float] = None, profit_target_percent: Optional[float] = None,
+                                 trailing_drawdown: bool = False, starting_balance: Optional[float] = None,
+                                 action: Literal["notify", "close_all"] = "notify") -> Dict[str, Any]:
+            """Sets or replaces the account's risk rules, each as a percent of the starting balance: a
+            daily loss limit, a maximum drawdown (fixed, or trailing the highest equity) and a profit
+            target. Give at least one. action notify only reports a breach; close_all also closes
+            every position, cancels pending orders and refuses new orders until the trading day ends
+            or reset_risk is called, so confirm close_all with the person first. An account with rules
+            stays connected, and connected hours are billed."""
+            await guard(account_id)
+            pct = lambda v: None if v is None else {"percent": v}  # noqa: E731
+            drawdown = None if max_drawdown_percent is None else {"percent": max_drawdown_percent, "mode": "trailing" if trailing_drawdown else "fixed"}
+            return dict(await call(zeta.account(account_id).set_risk(
+                daily_loss=pct(daily_loss_percent), max_drawdown=drawdown, profit_target=pct(profit_target_percent),
+                starting_balance=starting_balance, action=action)))
+
+        @mcp.tool(title="End a risk breach", annotations=WRITE, structured_output=False)
+        async def reset_risk(account_id: str) -> Dict[str, Any]:
+            """Ends a risk breach and starts measuring again from the account as it is now: new orders
+            are accepted again. Ask the person before calling it."""
+            await guard(account_id)
+            return dict(await call(zeta.account(account_id).reset_risk()))
+
+        @mcp.tool(title="Remove risk rules", annotations=DESTRUCTIVE, structured_output=False)
+        async def remove_risk_rules(account_id: str) -> Dict[str, Any]:
+            """Removes the account's risk rules (this also ends a breach). Nothing changes at the broker."""
+            await guard(account_id)
+            await call(zeta.account(account_id).delete_risk())
+            return {"removed": account_id}
 
     # ------------------------------------------------------- account management
 

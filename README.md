@@ -98,6 +98,7 @@ Always on (read-only):
 | `get_deals` | trade history |
 | `get_stats` | trading statistics for a period: profit, win rate, profit factor, drawdown, growth |
 | `get_risk` | the account's risk rules and how close it is to each limit: daily loss, maximum drawdown, profit target |
+| `list_copy_links`, `get_copy_link` | copy trading links, the copies open now, and what was copied or skipped |
 | `get_trade` | the record of one trading request |
 | `list_brokers`, `get_usage` | known brokers; connected hours per day |
 
@@ -109,6 +110,10 @@ With `ZETA_MCP_TRADING=demo` or `live`:
 | `close_position` | closes all or part of a position |
 | `modify_position` | sets or removes stop loss / take profit |
 | `modify_pending_order`, `cancel_pending_order` | changes or cancels a pending order |
+| `create_copy_link` | copies a master account's new positions onto a follower (multiplier, fixed lot or balance ratio) |
+| `set_copy_link_status`, `delete_copy_link` | pauses, resumes or ends a copy link |
+| `set_risk_rules` | daily loss limit, maximum drawdown and profit target; reports a breach or closes everything |
+| `reset_risk`, `remove_risk_rules` | ends a breach; removes the rules |
 
 Every trade is sent with an `Idempotency-Key` and retried with the same key, so a dropped
 connection cannot place it twice.

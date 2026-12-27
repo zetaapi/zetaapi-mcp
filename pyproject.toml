@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zetaapi-mcp"
-version = "0.1.3"
+version = "0.1.4"
 description = "Official MCP server for the Zeta API: MetaTrader 4 and 5 accounts as tools for AI agents, no terminal to run."
 readme = "README.md"
 license = "MIT"
@@ -21,7 +21,7 @@ classifiers = [
 ]
 dependencies = [
   "mcp>=2,<3",
-  "zetaapi>=0.1.5,<1",
+  "zetaapi>=0.1.6,<1",
 ]
 
 [project.optional-dependencies]

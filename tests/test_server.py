@@ -13,7 +13,8 @@ from zeta_mcp.server import ConfigError, Settings, build_server
 
 ACC = "acc_demo"
 LIVE = "acc_live"
-TRADING_TOOLS = {"place_order", "close_position", "modify_position", "modify_pending_order", "cancel_pending_order"}
+TRADING_TOOLS = {"place_order", "close_position", "modify_position", "modify_pending_order", "cancel_pending_order",
+                 "create_copy_link", "set_copy_link_status", "delete_copy_link", "set_risk_rules", "reset_risk", "remove_risk_rules"}
 ACCOUNT_TOOLS = {"add_account", "remove_account"}
 
 
@@ -46,11 +47,32 @@ class FakeZeta:
         if p == f"/v1/accounts/{ACC}/positions" and m == "GET":
             return httpx.Response(409, json={"error": {"code": "account_not_connected", "message": "Account is waking",
                                                        "requestId": "r1", "details": {"status": "waking"}}})
+        if p == "/v1/copy/links" and m == "GET":
+            return httpx.Response(200, json={"data": [self.link()]})
+        if p == "/v1/copy/links" and m == "POST":
+            return httpx.Response(201, json={**self.link(), **body})
+        if p == "/v1/copy/links/lnk_1/events":
+            return httpx.Response(200, json={"data": [{"type": "opened", "sourceTicket": 5, "symbol": "EURUSD"}]})
+        if p == "/v1/copy/links/lnk_1":
+            if m == "DELETE":
+                return httpx.Response(204)
+            return httpx.Response(200, json={**self.link(), **(body or {}), "positions": []})
+        if p.endswith("/risk") and m == "PUT":
+            return httpx.Response(200, json={"rules": body, "state": {}, "breach": None})
+        if p.endswith("/risk/reset") and m == "POST":
+            return httpx.Response(200, json={"rules": {}, "state": {}, "breach": None})
+        if p.endswith("/risk") and m == "DELETE":
+            return httpx.Response(204)
         if p.endswith("/orders") and m == "POST":
             return httpx.Response(201, json={"id": "ord_1", "status": "filled", "symbol": body["symbol"], "volume": body["volume"], "position": 77})
         if p.endswith("/positions/77") and m == "PATCH":
             return httpx.Response(200, json={"id": "ord_2", "status": "done"})
         return httpx.Response(404, json={"error": {"code": "not_found", "message": "no such route", "requestId": "r0"}})
+
+    @staticmethod
+    def link() -> Dict[str, Any]:
+        return {"id": "lnk_1", "sourceAccountId": LIVE, "targetAccountId": ACC, "status": "active", "statusReason": None,
+                "sizing": {"mode": "multiplier", "value": 1}}
 
     @staticmethod
     def account(account_id: str) -> Dict[str, Any]:
@@ -94,7 +116,8 @@ def test_settings() -> None:
 
 async def test_default_is_read_only() -> None:
     tools = await names(make(FakeZeta()))
-    assert {"whoami", "list_accounts", "get_account_info", "get_quotes", "get_candles", "get_trade", "get_stats", "get_risk"} <= tools
+    assert {"whoami", "list_accounts", "get_account_info", "get_quotes", "get_candles", "get_trade", "get_stats", "get_risk",
+            "list_copy_links", "get_copy_link"} <= tools
     assert not tools & (TRADING_TOOLS | ACCOUNT_TOOLS)
 
 
@@ -188,3 +211,39 @@ async def test_add_account_password_comes_from_the_environment() -> None:
         assert data(await c.call_tool("remove_account", {"account_id": ACC})) == {"removed": ACC}
     assert acc["status"] == "provisioning"
     assert fake.bodies[0] == {"login": 5, "password": "s3cret", "server": "X-Demo", "platform": "mt4"}
+
+
+async def test_copy_links_read_and_write() -> None:
+    fake = FakeZeta()
+    async with Client(make(fake, ZETA_MCP_TRADING="demo", ZETA_MCP_MAX_VOLUME="0.5")) as c:
+        assert data(await c.call_tool("list_copy_links", {}))["data"][0]["id"] == "lnk_1"
+        got = data(await c.call_tool("get_copy_link", {"link_id": "lnk_1"}))
+        assert got["positions"] == [] and got["events"][0]["type"] == "opened"
+
+        made = data(await c.call_tool("create_copy_link", {"master_account_id": LIVE, "follower_account_id": ACC,
+                                                           "sizing_value": 0.5, "max_volume": 3}))
+        sent = next(b for r, b in zip(fake.requests, fake.bodies) if r.method == "POST" and r.url.path == "/v1/copy/links")
+        # The follower trades, so the server's own volume cap applies to every copy.
+        assert sent == {"sourceAccountId": LIVE, "targetAccountId": ACC, "sizing": {"mode": "multiplier", "value": 0.5}, "maxVolume": 0.5}
+        assert made["maxVolume"] == 0.5
+
+        # Demo mode: a follower that is not a demo account is refused before anything is sent.
+        before = len(fake.requests)
+        err = error(await c.call_tool("create_copy_link", {"master_account_id": ACC, "follower_account_id": LIVE}))
+        assert err["code"] == "mcp_demo_only"
+        assert not [r for r in fake.requests[before:] if r.method == "POST"]
+
+        assert data(await c.call_tool("set_copy_link_status", {"link_id": "lnk_1", "status": "paused"}))["status"] == "paused"
+        assert data(await c.call_tool("delete_copy_link", {"link_id": "lnk_1"})) == {"removed": "lnk_1"}
+
+
+async def test_risk_rules_write() -> None:
+    fake = FakeZeta()
+    async with Client(make(fake, ZETA_MCP_TRADING="demo")) as c:
+        data(await c.call_tool("set_risk_rules", {"account_id": ACC, "daily_loss_percent": 5, "max_drawdown_percent": 10,
+                                                  "trailing_drawdown": True, "action": "close_all"}))
+        sent = next(b for r, b in zip(fake.requests, fake.bodies) if r.method == "PUT")
+        assert sent == {"dailyLoss": {"percent": 5}, "maxDrawdown": {"percent": 10, "mode": "trailing"}, "action": "close_all"}
+        data(await c.call_tool("reset_risk", {"account_id": ACC}))
+        assert data(await c.call_tool("remove_risk_rules", {"account_id": ACC})) == {"removed": ACC}
+        assert error(await c.call_tool("set_risk_rules", {"account_id": LIVE, "daily_loss_percent": 5}))["code"] == "mcp_demo_only"
