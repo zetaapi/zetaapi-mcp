@@ -282,14 +282,15 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
         async def place_order(account_id: str, symbol: str, side: Literal["buy", "sell"], volume: float,
                               type: Literal["market", "limit", "stop"] = "market", price: Optional[float] = None,
                               sl: Optional[float] = None, tp: Optional[float] = None,
-                              comment: Optional[str] = None) -> Dict[str, Any]:
+                              comment: Optional[str] = None, adjust_stops: bool = False) -> Dict[str, Any]:
             """Places a market, limit or stop order. This can spend real money: call it only for a trade
             the person asked for, with the volume (lots) they gave. limit and stop need price; market must
-            not have one. sl / tp are prices. Returns the trade record; "position" is the ticket to close
+            not have one. sl / tp are prices; adjust_stops=True places one that is closer than the broker
+            allows at the closest allowed level instead of refusing the order. Returns the trade record; "position" is the ticket to close
             later. Status "sent" or "unknown" means not known yet: poll get_trade, do not place it again."""
             await guard(account_id, volume)
             return dict(await call(zeta.account(account_id).place_order(
-                symbol, side, volume, type=type, price=price, sl=sl, tp=tp, comment=comment)))
+                symbol, side, volume, type=type, price=price, sl=sl, tp=tp, comment=comment, adjust_stops=adjust_stops)))
 
         @mcp.tool(title="Close a position", annotations=DESTRUCTIVE, structured_output=False)
         async def close_position(account_id: str, ticket: int, volume: Optional[float] = None) -> Dict[str, Any]:
@@ -299,8 +300,10 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
 
         @mcp.tool(title="Change stop loss / take profit", annotations=DESTRUCTIVE, structured_output=False)
         async def modify_position(account_id: str, ticket: int, sl: Optional[float] = None, tp: Optional[float] = None,
-                                  remove_sl: bool = False, remove_tp: bool = False) -> Dict[str, Any]:
-            """Sets or removes the stop loss / take profit of an open position. A value not given is kept."""
+                                  remove_sl: bool = False, remove_tp: bool = False,
+                                  adjust_stops: bool = False) -> Dict[str, Any]:
+            """Sets or removes the stop loss / take profit of an open position. A value not given is kept.
+            adjust_stops=True places a level that is closer than the broker allows at the closest allowed one."""
             await guard(account_id)
             kw: Dict[str, Any] = {}
             if remove_sl or sl is not None:
@@ -309,13 +312,15 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
                 kw["tp"] = None if remove_tp else tp
             if not kw:
                 raise ToolFailure(json.dumps({"code": "nothing_to_change", "message": "Give sl, tp, remove_sl or remove_tp."}))
-            return dict(await call(zeta.account(account_id).modify_position(ticket, **kw)))
+            return dict(await call(zeta.account(account_id).modify_position(ticket, adjust_stops=adjust_stops, **kw)))
 
         @mcp.tool(title="Change a pending order", annotations=DESTRUCTIVE, structured_output=False)
         async def modify_pending_order(account_id: str, ticket: int, price: Optional[float] = None,
                                        sl: Optional[float] = None, tp: Optional[float] = None,
-                                       remove_sl: bool = False, remove_tp: bool = False) -> Dict[str, Any]:
-            """Changes the price, stop loss or take profit of a pending order. A value not given is kept."""
+                                       remove_sl: bool = False, remove_tp: bool = False,
+                                       adjust_stops: bool = False) -> Dict[str, Any]:
+            """Changes the price, stop loss or take profit of a pending order. A value not given is kept.
+            adjust_stops=True places a level that is closer than the broker allows at the closest allowed one."""
             await guard(account_id)
             kw: Dict[str, Any] = {}
             if price is not None:
@@ -326,7 +331,7 @@ def build_server(settings: Optional[Settings] = None, *, transport: Optional[htt
                 kw["tp"] = None if remove_tp else tp
             if not kw:
                 raise ToolFailure(json.dumps({"code": "nothing_to_change", "message": "Give price, sl, tp, remove_sl or remove_tp."}))
-            return dict(await call(zeta.account(account_id).modify_order(ticket, **kw)))
+            return dict(await call(zeta.account(account_id).modify_order(ticket, adjust_stops=adjust_stops, **kw)))
 
         @mcp.tool(title="Cancel a pending order", annotations=DESTRUCTIVE, structured_output=False)
         async def cancel_pending_order(account_id: str, ticket: int) -> Dict[str, Any]:

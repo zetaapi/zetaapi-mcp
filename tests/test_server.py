@@ -193,10 +193,11 @@ async def test_modify_position_keep_set_remove() -> None:
     fake = FakeZeta()
     async with Client(make(fake, ZETA_MCP_TRADING="demo")) as c:
         data(await c.call_tool("modify_position", {"account_id": ACC, "ticket": 77, "sl": 1.05, "remove_tp": True}))
+        data(await c.call_tool("modify_position", {"account_id": ACC, "ticket": 77, "sl": 1.05, "adjust_stops": True}))
         none = error(await c.call_tool("modify_position", {"account_id": ACC, "ticket": 77}))
     assert none["code"] == "nothing_to_change"
     patch = [b for r, b in zip(fake.requests, fake.bodies) if r.method == "PATCH"]
-    assert patch == [{"sl": 1.05, "tp": None}]
+    assert patch == [{"sl": 1.05, "tp": None}, {"sl": 1.05, "adjustStops": True}]
 
 
 async def test_add_account_password_comes_from_the_environment() -> None:
